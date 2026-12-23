@@ -50,7 +50,7 @@ class TaskTemplate:
             "name": self.name,
             "type": self.type,
             "command": self.command,
-            "prompt": self.prompt,
+            "has_prompt": bool(self.prompt),
             "cwd": self.cwd,
             "timeout_seconds": self.timeout_seconds,
             "requires_approval": self.requires_approval,

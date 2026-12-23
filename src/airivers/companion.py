@@ -92,14 +92,20 @@ class CompanionApp:
         return result["approved"]
 
     def save_relay(self) -> None:
-        self._run(self.agent.handle_local, {"type": "relay.configure", "url": self.relay_url.get(), "token": self.relay_token.get()})
-        self._load_relay()
+        def worker():
+            try:
+                self.agent.handle_local({"type": "relay.configure", "url": self.relay_url.get(), "token": self.relay_token.get()})
+                self.root.after(0, self._load_relay)
+                self.root.after(0, lambda: self.output.insert(tk.END, "Relay configured\n"))
+            except Exception as error:
+                self.root.after(0, lambda: self.output.insert(tk.END, f"Error: {error}\n"))
+        threading.Thread(target=worker, daemon=True).start()
 
     def begin_pairing(self) -> None:
         def worker():
             try:
                 result = self.agent.handle_local({"type": "pairing.begin"})
-                self.pair_code.set(f"{result['code']} | {result['agent_id']}")
+                self.root.after(0, lambda: self.pair_code.set(f"{result['code']} | {result['agent_id']}"))
                 self.root.after(0, lambda: self.output.insert(tk.END, result["code"] + "\n"))
             except Exception as error:
                 self.root.after(0, lambda: self.output.insert(tk.END, f"Error: {error}\n"))

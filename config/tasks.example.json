@@ -1,0 +1,20 @@
+{
+  "tasks": [
+    {
+      "id": "echo",
+      "name": "Echo a local message",
+      "type": "command",
+      "command": ["python", "-c", "print('hello from the desktop')"],
+      "timeout_seconds": 30,
+      "requires_approval": true
+    },
+    {
+      "id": "ask-mistral",
+      "name": "Ask the selected Mistral account",
+      "type": "provider",
+      "prompt": "Give a concise status update.",
+      "timeout_seconds": 60,
+      "requires_approval": true
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e . pyinstaller
+
+pyinstaller --noconfirm --clean --windowed --name AIRiversCompanion --paths src packaging/companion_entry.py
+pyinstaller --noconfirm --clean --console --name AIRiversAgent --paths src packaging/agent_entry.py
+pyinstaller --noconfirm --clean --console --name AIRiversRelay --paths src packaging/relay_entry.py
+
+if (Get-Command ISCC.exe -ErrorAction SilentlyContinue) {
+    & ISCC.exe packaging/AIRiversInstaller.iss
+} else {
+    Write-Warning "Inno Setup is not installed; installer script was not run."
+}
