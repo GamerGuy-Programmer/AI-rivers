@@ -1,13 +1,16 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "airivers"
-version = "0.1.0"
+version = "0.2.0"
 description = "Personal AI agent controller for Windows and Android"
 requires-python = ">=3.11"
-dependencies = ["cryptography>=42"]
+dependencies = ["cryptography>=51.0.1,<52"]
+
+[project.optional-dependencies]
+windows = ["pyinstaller==6.22.3"]
 
 [project.scripts]
 airivers-agent = "airivers.agent_cli:main"

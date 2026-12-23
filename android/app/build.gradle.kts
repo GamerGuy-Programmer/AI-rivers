@@ -5,14 +5,15 @@ plugins {
 
 android {
     namespace = "com.gamerguyprogrammer.airivers"
-    compileSdk = 35
+    compileSdk = 37
+    buildToolsVersion = "37.0.0"
 
     defaultConfig {
         applicationId = "com.gamerguyprogrammer.airivers"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        targetSdk = 37
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     buildTypes {
@@ -25,8 +26,20 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            val variantName = variant.name.replaceFirstChar { it.uppercase() }
+            output.outputFileName.set("AIRivers-Android-${variantName}.apk")
+        }
     }
 }
 

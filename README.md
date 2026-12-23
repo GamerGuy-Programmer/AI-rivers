@@ -16,6 +16,11 @@ AI Rivers is a personal AI agent controller for Windows 11 and Android. The desk
 
 Provider credentials never enter the Android app. The phone can list provider account metadata and select an account for a task, but the desktop agent retains the secrets.
 
+## Installable artifacts
+
+- Android sideload APK: `AIRivers-Android-Debug.apk`.
+- Windows installer: `AIRivers-Windows-Setup.exe`.
+
 ## Security model
 
 - Pairing uses a one-time code, HMAC-authenticated hello and acknowledgement messages, ECDH P-256 key agreement, and HKDF-derived directional keys.
@@ -70,26 +75,26 @@ The Windows companion GUI can also be launched with `airivers-companion`.
 
 ## Android build and sideload
 
-Open `android/` in Android Studio with an Android SDK that supports compile SDK 35, or use Gradle 8.7 or newer with JDK 17:
+Open `android/` in Android Studio with the Android 17 SDK (API 37), or use Gradle 9.9.3 with JDK 17:
 
 ```bash
 cd android
 gradle assembleDebug
 ```
 
-The debug APK is generated at `android/app/build/outputs/apk/debug/app-debug.apk`. Install it on the Android device with Android's normal unknown-apps sideloading flow. For a release build, configure a release signing key in `android/app/build.gradle.kts` or through Android Studio; do not commit signing keys or keystores.
+The debug APK is generated at `android/app/build/outputs/apk/debug/AIRivers-Android-Debug.apk`. Install it on the Android device with Android's normal unknown-apps sideloading flow. The release APK is generated as `android/app/build/outputs/apk/release/AIRivers-Android-Release.apk`; configure a release signing key in `android/app/build.gradle.kts` or through Android Studio before distributing it, and do not commit signing keys or keystores.
 
-The app targets Android 17-era devices with `minSdk 26`, `targetSdk 35`, and `compileSdk 35`. If the device requires a newer compile SDK, update the Android Gradle plugin and compile SDK together.
+The app targets Android 17 with `minSdk 26`, `targetSdk 37`, and `compileSdk 37`. The upgraded toolchain uses Android Gradle plugin 9.6.0, Kotlin 2.5.0, Gradle 9.9.3, SDK Build Tools 37.0.0, and JDK 17.
 
 ## Windows installer build
 
-On a Windows 11 machine with Python 3.11+, PyInstaller, and Inno Setup installed:
+On a Windows 11 machine with Python 3.11+ and Inno Setup 6.7.4 or newer installed:
 
 ```powershell
 pwsh -File packaging/build_windows.ps1
 ```
 
-This builds the companion, agent, and optional relay executables with PyInstaller and, when `ISCC.exe` is available, creates `dist\installer\AIRivers-Setup.exe` using `packaging/AIRiversInstaller.iss`.
+The build installs PyInstaller 6.22.3 through the `windows` optional dependency. It builds the companion, agent, and optional relay executables and, when `ISCC.exe` is available, creates `dist\installer\AIRivers-Windows-Setup.exe` using `packaging/AIRiversInstaller.iss`.
 
 ## Optional private relay
 
@@ -111,4 +116,4 @@ The tests cover pairing, encrypted round trips, tampering and replay rejection, 
 
 ## Sandbox verification limits
 
-The Python core and tests were executed in a Linux sandbox. An Android SDK, JDK, Gradle, Windows, PyInstaller, and Inno Setup are not available in that environment, so an APK or Windows installer binary was not built there. The repository includes the source projects and Windows build scripts needed to produce them on the appropriate platforms.
+The Python core and tests were executed in a Linux sandbox with cryptography 51.0.1. An Android SDK, JDK, Gradle, Windows, PyInstaller, and Inno Setup are not available in that environment, so an APK or Windows installer binary was not built there. The repository includes the upgraded source projects and Windows build scripts needed to produce `AIRivers-Android-Debug.apk` and `AIRivers-Windows-Setup.exe` on the appropriate platforms.
