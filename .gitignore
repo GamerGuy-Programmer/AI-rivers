@@ -1,0 +1,35 @@
+# Windows / .NET
+[Bb]in/
+[Oo]bj/
+.vs/
+.vscode/
+*.user
+*.suo
+*.nupkg
+*.snupkg
+/TestResults/
+/coverage/
+
+# Android / Gradle
+.gradle/
+/local.properties
+/.idea
+*.iml
+/captures/
+.externalNativeBuild/
+.cxx/
+/app/release/*.apk
+/app/release/*.aab
+
+# Python / tooling
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+dist/
+build/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+*.swp
