@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "airivers"
+version = "0.1.0"
+description = "Personal AI agent controller for Windows and Android"
+requires-python = ">=3.11"
+dependencies = ["cryptography>=42"]
+
+[project.scripts]
+airivers-agent = "airivers.agent_cli:main"
+airivers-companion = "airivers.companion:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
