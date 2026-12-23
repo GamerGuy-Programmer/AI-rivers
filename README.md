@@ -2,6 +2,10 @@
 
 AI Rivers is a personal AI agent controller for Windows 11 and Android. The desktop agent runs only allowlisted tasks after explicit approval. The Android app pairs with it, starts and stops tasks, selects a provider account per task, and views status and audit logs.
 
+## Easiest installation
+
+See [INSTALL.md](INSTALL.md) for the short installation steps. On Windows 11, double-click `INSTALL_WINDOWS.bat` after installing Python 3.11 or newer.
+
 ## Architecture
 
 - `src/airivers/agent.py`: desktop agent orchestration, pairing, approvals, and remote commands.
@@ -19,7 +23,8 @@ Provider credentials never enter the Android app. The phone can list provider ac
 ## Installable artifacts
 
 - Android sideload APK: `AIRivers-Android-Debug.apk`.
-- Windows installer: `AIRivers-Windows-Setup.exe`.
+- Windows one-click setup from a cloned repository: `INSTALL_WINDOWS.bat`.
+- Windows standalone installer built on Windows: `AIRivers-Windows-Setup.exe`.
 
 ## Security model
 
