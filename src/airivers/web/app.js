@@ -75,7 +75,7 @@ function addMessage(role, text, model) {
 function showEmpty() {
   const text = accounts.length
     ? "Pick an account and a model, then type a message."
-    : "Add an account with your API key to start chatting.";
+    : "Connect an account to start chatting.";
   $("messages").replaceChildren(element("p", "empty", text));
 }
 
@@ -142,20 +142,28 @@ async function loadModels(preferred) {
   const wanted = preferred || localStorage.getItem(`model.${id}`) || account.model;
   const models = [...modelCache[id]];
   if (wanted && wanted !== "default" && !models.includes(wanted)) models.unshift(wanted);
-  $("model").replaceChildren(...models.map((name) => new Option(name, name)));
+  $("model").replaceChildren(...models.map(
+    (name) => new Option(name === "plan-default" ? "Plan default" : name, name)));
   if (models.includes(wanted)) $("model").value = wanted;
+}
+
+function accountName(account) {
+  return account.auth_type === "subscription" ? account.label : `${account.label} (${account.provider} key)`;
 }
 
 function renderAccounts() {
   const selected = $("account").value;
   $("account").replaceChildren(...accounts.map(
-    (account) => new Option(`${account.label} (${account.provider})`, account.account_id)));
+    (account) => new Option(accountName(account), account.account_id)));
   if (accounts.some((account) => account.account_id === selected)) $("account").value = selected;
   $("account-list").replaceChildren(...accounts.map((account) => {
-    const item = element("li", "", `${account.label} (${account.provider})`);
+    const item = element("li", "", accountName(account));
     const remove = element("button", "", "Remove");
     remove.onclick = async () => {
-      if (!confirm(`Remove "${account.label}" and delete its stored key?`)) return;
+      const question = account.auth_type === "subscription"
+        ? `Remove "${account.label}" from the hub? You stay signed in to the provider's program.`
+        : `Remove "${account.label}" and delete its stored key?`;
+      if (!confirm(question)) return;
       await api(`/api/accounts/${account.account_id}`, { method: "DELETE" });
       delete modelCache[account.account_id];
       await refresh();
@@ -255,6 +263,46 @@ $("menu").onclick = () => document.body.classList.toggle("show-sidebar");
 $("account").onchange = () => loadModels();
 $("open-accounts").onclick = () => $("accounts-dialog").showModal();
 $("close-accounts").onclick = () => $("accounts-dialog").close();
+function planStatus(text, install = "") {
+  $("plan-status").textContent = text;
+  $("plan-status").hidden = !text;
+  $("plan-install").textContent = install;
+  $("plan-install").hidden = !install;
+}
+
+async function connectPlan(provider) {
+  const buttons = document.querySelectorAll("[data-plan]");
+  buttons.forEach((button) => { button.disabled = true; });
+  planStatus("Checking…");
+  try {
+    let result = await getJson(`/api/plans/${provider}`, { method: "POST" });
+    // The sign-in happens in another window, so check back until it is done.
+    const deadline = Date.now() + 5 * 60 * 1000;
+    while (result.status === "waiting" && Date.now() < deadline && $("accounts-dialog").open) {
+      planStatus(`Finish signing in to ${result.name} in the window that opened.`);
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      result = await getJson(`/api/plans/${provider}`);
+    }
+    if (result.status === "missing") {
+      planStatus(`${result.name} is not installed. Run this in PowerShell, then press the button again:`, result.install);
+    } else if (result.status === "waiting") {
+      planStatus("Sign-in was not finished. Press the button to try again.");
+    } else {
+      planStatus("");
+      await refresh();
+      $("account").value = result.account.account_id;
+      await loadModels();
+      if (!chatId) showEmpty();
+      $("accounts-dialog").close();
+    }
+  } catch (error) {
+    planStatus(error.message);
+  }
+  buttons.forEach((button) => { button.disabled = false; });
+}
+document.querySelectorAll("[data-plan]").forEach((button) => {
+  button.onclick = () => connectPlan(button.dataset.plan);
+});
 $("account-form").onsubmit = async (event) => {
   event.preventDefault();
   const form = event.target;

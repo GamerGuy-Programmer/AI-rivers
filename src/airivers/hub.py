@@ -19,6 +19,7 @@ from .chats import ChatStore
 from .provider_client import ProviderClient, ProviderTransport
 from .providers import SUPPORTED_PROVIDERS, ProviderManager
 from .secure_storage import DPAPISecureStorage, SecureStorage
+from .subscriptions import PLAN_DEFAULT, SubscriptionRunner, find_program, tool_for
 
 
 WEB_DIRECTORY = Path(__file__).parent / "web"
@@ -33,7 +34,8 @@ MAX_BODY = 1_000_000
 class Hub:
     def __init__(self, storage: SecureStorage, data_dir: Path, transport: ProviderTransport | None = None):
         self.providers = ProviderManager(storage)
-        self.client = ProviderClient(self.providers, transport)
+        self.subscriptions = SubscriptionRunner(data_dir / "workspace")
+        self.client = ProviderClient(self.providers, transport, self.subscriptions)
         self.chats = ChatStore(data_dir / "chats")
         self.audit = AuditLog(data_dir / "audit.jsonl", self.providers.redact_text)
 
@@ -60,6 +62,22 @@ class Hub:
         account = self.providers.add_api_key(provider, account_id, label, "", api_key)
         self.audit.record("provider.added", "hub", {"provider": provider, "account_id": account_id})
         return {"account": account, "models": models}
+
+    def connect_plan(self, provider: str, start: bool) -> dict:
+        """Add the plan account once its program is signed in, starting the sign-in if asked."""
+        tool = tool_for(provider)
+        if find_program(provider) is None:
+            return {"status": "missing", "name": tool["name"], "install": tool["install"]}
+        if not self.subscriptions.signed_in(provider):
+            if start:
+                self.subscriptions.start_sign_in(provider)
+            return {"status": "waiting", "name": tool["name"]}
+        for account in self.providers.list_accounts():
+            if account["provider"] == provider and account["auth_type"] == "subscription":
+                return {"status": "connected", "account": account}
+        account = self.providers.add_subscription(provider, f"{tool['command']}-plan", tool["label"], PLAN_DEFAULT)
+        self.audit.record("provider.added", "hub", {"provider": provider, "account_id": account["account_id"]})
+        return {"status": "connected", "account": account}
 
     def remove_account(self, account_id: str) -> None:
         self.providers.get_account(account_id)
@@ -190,6 +208,8 @@ class HubServer:
                         self._json(200, hub.add_account(
                             str(body.get("provider", "")), str(body.get("label", "")), str(body.get("api_key", "")),
                         ))
+                    case "POST" | "GET", ["api", "plans", provider]:
+                        self._json(200, hub.connect_plan(provider, start=method == "POST"))
                     case "GET", ["api", "accounts", account_id, "models"]:
                         self._json(200, {"models": hub.client.list_models(account_id)})
                     case "DELETE", ["api", "accounts", account_id]:

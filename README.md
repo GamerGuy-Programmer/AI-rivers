@@ -1,6 +1,6 @@
 # AI Rivers
 
-AI Rivers is a personal AI hub for Windows 11: one local app for chatting with OpenAI, Anthropic and Mistral models using your own API keys. It also includes an optional agent controller for Windows and Android. The desktop agent runs only allowlisted tasks after explicit approval. The Android app pairs with it, starts and stops tasks, selects a provider account per task, and views status and audit logs.
+AI Rivers is a personal AI hub for Windows 11: one local app for chatting with OpenAI, Anthropic and Mistral models with your existing plan or an API key. It also includes an optional agent controller for Windows and Android. The desktop agent runs only allowlisted tasks after explicit approval. The Android app pairs with it, starts and stops tasks, selects a provider account per task, and views status and audit logs.
 
 ## Easiest installation
 
@@ -10,14 +10,21 @@ See [INSTALL.md](INSTALL.md) for the short installation steps. On Windows 11, do
 
 Run `airivers` (the installer script starts it for you). It opens in your browser.
 
-1. Add an account: choose a provider and paste an API key from that provider's developer console. The key is tested before it is saved. API usage is billed by the provider, separately from subscriptions such as ChatGPT Plus or Claude Pro.
+1. Connect an account. There are two ways:
+   - **A plan you already pay for.** *Connect ChatGPT* uses OpenAI's Codex program and *Connect Claude Code* uses Anthropic's. The hub shows the install command if the program is missing, then opens its sign-in. Usage counts toward that plan's limits.
+   - **An API key** from the provider's developer console (OpenAI, Anthropic or Mistral). The key is tested before it is saved. The provider bills API usage separately from any plan.
 2. Pick an account and a model. The model list comes live from the provider.
 3. Chat. Replies stream in, and you can stop them, switch model mid-conversation, or reopen old chats.
+
+Plan sign-in works by running the provider's unmodified program on this computer. The login stays inside that program: AI Rivers never sees or stores it. The programs run in an empty folder with command running turned off. Codex replies appear all at once instead of streaming. Mistral plans are not supported, so Mistral needs an API key.
+
+Plan sign-in is meant for your own use with your own account. Anthropic does not let other apps offer Claude.ai login or route requests through users' plans, so check [its terms](https://code.claude.com/docs/en/legal-and-compliance) and OpenAI's before giving this app to other people.
 
 The hub needs no relay or phone. It listens only on `127.0.0.1` and requires a random token that changes on every start, so open it through `airivers` rather than a bookmark. API keys are encrypted with DPAPI. Chats are saved as plain, unencrypted JSON in `%LOCALAPPDATA%\AIRivers\chats` and are sent to the provider you pick.
 
 ## Architecture
 
+- `src/airivers/subscriptions.py`: runs Claude Code and Codex for plan accounts.
 - `src/airivers/hub.py`, `src/airivers/chats.py`, `src/airivers/web/`: the local chat app, its saved conversations and its web page.
 - `src/airivers/agent.py`: desktop agent orchestration, pairing, approvals, and remote commands.
 - `src/airivers/crypto.py`: device pairing, ECDH key agreement, HKDF, and AES-GCM encrypted channels.

@@ -7,6 +7,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from .providers import ProviderManager
+from .subscriptions import SubscriptionRunner
 
 
 BASE_URLS = {
@@ -93,9 +94,20 @@ def auth_headers(provider: str, auth_type: str, secret) -> dict:
 
 
 class ProviderClient:
-    def __init__(self, providers: ProviderManager, transport: ProviderTransport | None = None):
+    def __init__(
+        self,
+        providers: ProviderManager,
+        transport: ProviderTransport | None = None,
+        subscriptions: SubscriptionRunner | None = None,
+    ):
         self.providers = providers
+        self.subscriptions = subscriptions
         self.transport = transport or HttpsProviderTransport()
+
+    def _runner(self) -> SubscriptionRunner:
+        if self.subscriptions is None:
+            raise ValueError("Plan sign-in is not available here")
+        return self.subscriptions
 
     def _prepare(self, account_id: str, messages: list[dict], model: str | None) -> tuple[str, str, dict, dict]:
         account = self.providers.get_account(account_id)
@@ -114,7 +126,10 @@ class ProviderClient:
         return provider, url, headers, body
 
     def chat(self, account_id: str, prompt: str) -> str:
-        provider, url, headers, body = self._prepare(account_id, [{"role": "user", "content": prompt}], None)
+        messages = [{"role": "user", "content": prompt}]
+        if self.providers.get_account(account_id)["auth_type"] == "subscription":
+            return "".join(self.stream_chat(account_id, messages))
+        provider, url, headers, body = self._prepare(account_id, messages, None)
         response = self.transport.request("POST", url, headers, body)
         if provider == "anthropic":
             content = response.get("content", [])
@@ -123,6 +138,10 @@ class ProviderClient:
 
     def stream_chat(self, account_id: str, messages: list[dict], model: str | None = None) -> Iterator[str]:
         """Yield the reply in pieces as the provider produces it (server-sent events)."""
+        account = self.providers.get_account(account_id)
+        if account["auth_type"] == "subscription":
+            yield from self._runner().stream_chat(account["provider"], messages, model or account["model"])
+            return
         provider, url, headers, body = self._prepare(account_id, messages, model)
         body["stream"] = True
         for line in self.transport.stream(url, headers, body):
@@ -148,6 +167,8 @@ class ProviderClient:
 
     def list_models(self, account_id: str) -> list[str]:
         account = self.providers.get_account(account_id)
+        if account["auth_type"] == "subscription":
+            return self._runner().list_models(account["provider"])
         return self.list_models_for(account["provider"], account["auth_type"], self.providers.get_secret(account_id))
 
     def list_models_for(self, provider: str, auth_type: str, secret) -> list[str]:

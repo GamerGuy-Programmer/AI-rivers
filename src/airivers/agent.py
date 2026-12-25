@@ -20,6 +20,7 @@ from .provider_client import ProviderClient
 from .providers import ProviderManager
 from .relay import HttpsRelayClient, RelayTransport
 from .secure_storage import SecureStorage
+from .subscriptions import SubscriptionRunner
 from .tasks import TaskManager
 
 
@@ -38,7 +39,7 @@ class Agent:
         self.relay = relay
         self.providers = ProviderManager(storage)
         self.audit = AuditLog(data_dir / "audit.jsonl", self.providers.redact_text)
-        self.provider_client = ProviderClient(self.providers)
+        self.provider_client = ProviderClient(self.providers, subscriptions=SubscriptionRunner(data_dir / "workspace"))
         self.tasks = TaskManager.from_file(task_config, self.provider_client, self.providers.redact_text)
         self.approval_callback = approval_callback or (lambda details: False)
         self.channel: SecureChannel | None = None

@@ -36,6 +36,10 @@ class ProviderManager:
             raise ValueError("OAuth access token is required")
         return self._add_account(provider, account_id, label, model, "oauth", token)
 
+    def add_subscription(self, provider: str, account_id: str, label: str, model: str) -> dict:
+        """An account whose login lives in the provider's own program, so no secret is stored."""
+        return self._add_account(provider, account_id, label, model, "subscription", None)
+
     def _add_account(
         self,
         provider: str,
@@ -43,13 +47,13 @@ class ProviderManager:
         label: str,
         model: str,
         auth_type: str,
-        secret: str | dict,
+        secret: str | dict | None,
     ) -> dict:
         if provider not in SUPPORTED_PROVIDERS:
             raise ValueError("Unsupported provider")
         if not ACCOUNT_ID.fullmatch(account_id):
             raise ValueError("Invalid account ID")
-        if not api_key_safe(secret):
+        if auth_type != "subscription" and not api_key_safe(secret):
             raise ValueError("A provider secret is required")
         account = {
             "account_id": account_id,
@@ -61,7 +65,10 @@ class ProviderManager:
         with self._lock:
             accounts = [item for item in self._load() if item["account_id"] != account_id]
             accounts.append(account)
-            self.storage.set_text(f"provider.secret.{account_id}", json.dumps(secret))
+            if secret is None:
+                self.storage.delete(f"provider.secret.{account_id}")
+            else:
+                self.storage.set_text(f"provider.secret.{account_id}", json.dumps(secret))
             self._save(accounts)
         return dict(account)
 

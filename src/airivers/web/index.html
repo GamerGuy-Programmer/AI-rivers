@@ -29,8 +29,17 @@
   </main>
   <dialog id="accounts-dialog">
     <h2>Accounts</h2>
-    <p>API keys are encrypted by Windows and stay on this computer.</p>
     <ul id="account-list"></ul>
+    <h3>Use a plan you already pay for</h3>
+    <p>You sign in inside the provider's own program. AI Rivers never sees your login.</p>
+    <div class="row">
+      <button type="button" data-plan="openai">Connect ChatGPT (Codex)</button>
+      <button type="button" data-plan="anthropic">Connect Claude Code</button>
+    </div>
+    <p id="plan-status" role="status" hidden></p>
+    <pre id="plan-install" hidden></pre>
+    <h3>Or use an API key</h3>
+    <p>Keys are encrypted by Windows and stay on this computer.</p>
     <form id="account-form">
       <label>Provider
         <select name="provider">
