@@ -4,7 +4,8 @@
 
 1. Install Python 3.11 or newer if it is not already installed.
 2. Double-click `INSTALL_WINDOWS.bat`.
-3. The script creates the app environment and opens the Windows companion.
+3. The script creates the app environment and opens the hub in your browser. Keep its window open while you use it.
+4. Add an account with your provider API key and start chatting. To open the hub later, double-click `INSTALL_WINDOWS.bat` again.
 
 ## Android 17 / One UI 9.0
 

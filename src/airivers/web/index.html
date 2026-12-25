@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Rivers</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <aside id="sidebar">
+    <h1>AI Rivers</h1>
+    <button id="new-chat">New chat</button>
+    <nav id="chats" aria-label="Saved chats"></nav>
+    <button id="open-accounts">Accounts</button>
+  </aside>
+  <main>
+    <header>
+      <button id="menu" aria-label="Show chats">Chats</button>
+      <label>Account <select id="account"></select></label>
+      <label>Model <select id="model"></select></label>
+    </header>
+    <section id="messages" aria-live="polite"></section>
+    <p id="error" role="alert" hidden></p>
+    <form id="composer">
+      <textarea id="input" rows="3" placeholder="Message (Enter sends, Shift+Enter adds a line)" aria-label="Message"></textarea>
+      <button id="send" class="primary">Send</button>
+      <button id="stop" type="button" hidden>Stop</button>
+    </form>
+  </main>
+  <dialog id="accounts-dialog">
+    <h2>Accounts</h2>
+    <p>API keys are encrypted by Windows and stay on this computer.</p>
+    <ul id="account-list"></ul>
+    <form id="account-form">
+      <label>Provider
+        <select name="provider">
+          <option value="openai">OpenAI (ChatGPT)</option>
+          <option value="anthropic">Anthropic (Claude)</option>
+          <option value="mistral">Mistral</option>
+        </select>
+      </label>
+      <label>Name <input name="label" placeholder="personal"></label>
+      <label>API key <input name="api_key" type="password" autocomplete="off" required></label>
+      <p id="account-error" role="alert" hidden></p>
+      <div class="row">
+        <button class="primary">Add account</button>
+        <button type="button" id="close-accounts">Close</button>
+      </div>
+    </form>
+  </dialog>
+  <script src="/app.js"></script>
+</body>
+</html>

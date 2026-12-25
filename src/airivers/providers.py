@@ -15,7 +15,6 @@ class ProviderManager:
     def __init__(self, storage: SecureStorage):
         self.storage = storage
         self._lock = threading.Lock()
-        self._accounts = self._load()
 
     def _load(self) -> list[dict]:
         raw = self.storage.get_text("provider.accounts")
@@ -26,8 +25,8 @@ class ProviderManager:
             raise ValueError("Invalid provider account store")
         return accounts
 
-    def _save(self) -> None:
-        self.storage.set_text("provider.accounts", json.dumps(self._accounts))
+    def _save(self, accounts: list[dict]) -> None:
+        self.storage.set_text("provider.accounts", json.dumps(accounts))
 
     def add_api_key(self, provider: str, account_id: str, label: str, model: str, api_key: str) -> dict:
         return self._add_account(provider, account_id, label, model, "api_key", api_key)
@@ -60,22 +59,31 @@ class ProviderManager:
             "auth_type": auth_type,
         }
         with self._lock:
-            self._accounts = [item for item in self._accounts if item["account_id"] != account_id]
-            self._accounts.append(account)
+            accounts = [item for item in self._load() if item["account_id"] != account_id]
+            accounts.append(account)
             self.storage.set_text(f"provider.secret.{account_id}", json.dumps(secret))
-            self._save()
+            self._save(accounts)
         return dict(account)
 
+    # Accounts are read from storage every time, so that a running agent sees
+    # accounts added by the hub or CLI in another process.
     def list_accounts(self) -> list[dict]:
         with self._lock:
-            return [dict(account) for account in self._accounts]
+            return self._load()
 
     def get_account(self, account_id: str) -> dict:
-        with self._lock:
-            for account in self._accounts:
-                if account["account_id"] == account_id:
-                    return dict(account)
+        for account in self.list_accounts():
+            if account["account_id"] == account_id:
+                return account
         raise KeyError("Unknown provider account")
+
+    def set_model(self, account_id: str, model: str) -> None:
+        with self._lock:
+            accounts = self._load()
+            for account in accounts:
+                if account["account_id"] == account_id:
+                    account["model"] = model
+            self._save(accounts)
 
     def get_secret(self, account_id: str):
         raw = self.storage.get_text(f"provider.secret.{account_id}")
@@ -85,12 +93,12 @@ class ProviderManager:
 
     def remove_account(self, account_id: str) -> None:
         with self._lock:
-            self._accounts = [item for item in self._accounts if item["account_id"] != account_id]
+            accounts = [item for item in self._load() if item["account_id"] != account_id]
             self.storage.delete(f"provider.secret.{account_id}")
-            self._save()
+            self._save(accounts)
 
     def redact_text(self, value: str) -> str:
-        for account in self._accounts:
+        for account in self.list_accounts():
             try:
                 secret = self.get_secret(account["account_id"])
             except KeyError:

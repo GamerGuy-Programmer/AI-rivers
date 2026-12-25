@@ -1,0 +1,292 @@
+"use strict";
+
+// All model and user text is inserted with textContent, never as HTML.
+const $ = (id) => document.getElementById(id);
+
+const fromUrl = new URLSearchParams(location.hash.slice(1)).get("token");
+if (fromUrl) {
+  sessionStorage.setItem("token", fromUrl);
+  history.replaceState(null, "", "/");
+}
+const token = sessionStorage.getItem("token") || "";
+
+let accounts = [];
+let chats = [];
+let chatId = null;
+let running = null; // AbortController while a reply is streaming
+const modelCache = {};
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    ...options,
+    headers: { "X-AIRivers-Token": token, "Content-Type": "application/json" },
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.error || `Request failed (${response.status})`);
+  }
+  return response;
+}
+const getJson = async (path, options) => (await api(path, options)).json();
+
+function showError(message) {
+  $("error").textContent = message;
+  $("error").hidden = !message;
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function renderText(target, text) {
+  target.replaceChildren();
+  // Splitting on ``` fences leaves code in the odd-numbered parts.
+  text.split(/^```/m).forEach((part, index) => {
+    if (index % 2 === 0) {
+      if (part.trim()) target.append(element("div", "text", part.replace(/^\n+|\n+$/g, "")));
+      return;
+    }
+    const code = part.slice(part.indexOf("\n") + 1);
+    const box = element("div", "code");
+    const copy = element("button", "", "Copy");
+    copy.type = "button";
+    copy.onclick = async () => {
+      await navigator.clipboard.writeText(code);
+      copy.textContent = "Copied";
+    };
+    box.append(copy, element("pre", "", code));
+    target.append(box);
+  });
+}
+
+function addMessage(role, text, model) {
+  document.querySelector(".empty")?.remove();
+  const message = element("article", `message ${role}`);
+  const body = element("div");
+  message.append(element("div", "who", role === "user" ? "You" : model || "Assistant"), body);
+  renderText(body, text);
+  $("messages").append(message);
+  return { message, body };
+}
+
+function showEmpty() {
+  const text = accounts.length
+    ? "Pick an account and a model, then type a message."
+    : "Add an account with your API key to start chatting.";
+  $("messages").replaceChildren(element("p", "empty", text));
+}
+
+function renderChats() {
+  $("chats").replaceChildren(...chats.map((chat) => {
+    const row = element("div", chat.id === chatId ? "chat-row active" : "chat-row");
+    const open = element("button", "open", chat.title);
+    open.onclick = () => openChat(chat.id);
+    const remove = element("button", "delete", "×");
+    remove.setAttribute("aria-label", `Delete chat: ${chat.title}`);
+    remove.onclick = async () => {
+      if (running || !confirm(`Delete "${chat.title}"?`)) return;
+      await api(`/api/chats/${chat.id}`, { method: "DELETE" });
+      if (chat.id === chatId) newChat();
+      await refresh();
+    };
+    row.append(open, remove);
+    return row;
+  }));
+}
+
+async function openChat(id) {
+  if (running) return;
+  try {
+    const chat = await getJson(`/api/chats/${id}`);
+    chatId = id;
+    showError("");
+    $("messages").replaceChildren();
+    for (const item of chat.messages) addMessage(item.role, item.content, item.model);
+    if (accounts.some((account) => account.account_id === chat.account_id)) {
+      $("account").value = chat.account_id;
+      await loadModels(chat.model);
+    }
+    renderChats();
+    document.body.classList.remove("show-sidebar");
+    $("messages").scrollTop = $("messages").scrollHeight;
+  } catch (error) {
+    showError(error.message);
+  }
+}
+
+function newChat() {
+  if (running) return;
+  chatId = null;
+  showError("");
+  showEmpty();
+  renderChats();
+  document.body.classList.remove("show-sidebar");
+  $("input").focus();
+}
+
+async function loadModels(preferred) {
+  const id = $("account").value;
+  $("model").replaceChildren();
+  if (!id) return;
+  try {
+    modelCache[id] ||= (await getJson(`/api/accounts/${id}/models`)).models;
+  } catch (error) {
+    showError(error.message);
+    return;
+  }
+  if (id !== $("account").value) return; // the user switched while this was loading
+  const account = accounts.find((item) => item.account_id === id);
+  const wanted = preferred || localStorage.getItem(`model.${id}`) || account.model;
+  const models = [...modelCache[id]];
+  if (wanted && wanted !== "default" && !models.includes(wanted)) models.unshift(wanted);
+  $("model").replaceChildren(...models.map((name) => new Option(name, name)));
+  if (models.includes(wanted)) $("model").value = wanted;
+}
+
+function renderAccounts() {
+  const selected = $("account").value;
+  $("account").replaceChildren(...accounts.map(
+    (account) => new Option(`${account.label} (${account.provider})`, account.account_id)));
+  if (accounts.some((account) => account.account_id === selected)) $("account").value = selected;
+  $("account-list").replaceChildren(...accounts.map((account) => {
+    const item = element("li", "", `${account.label} (${account.provider})`);
+    const remove = element("button", "", "Remove");
+    remove.onclick = async () => {
+      if (!confirm(`Remove "${account.label}" and delete its stored key?`)) return;
+      await api(`/api/accounts/${account.account_id}`, { method: "DELETE" });
+      delete modelCache[account.account_id];
+      await refresh();
+      await loadModels();
+    };
+    item.append(remove);
+    return item;
+  }));
+  $("send").disabled = !accounts.length;
+}
+
+async function refresh() {
+  const state = await getJson("/api/state");
+  accounts = state.accounts;
+  chats = state.chats;
+  renderAccounts();
+  renderChats();
+}
+
+async function send(event) {
+  event.preventDefault();
+  const text = $("input").value;
+  const model = $("model").value;
+  const account = $("account").value;
+  if (running || !text.trim()) return;
+  if (!account || !model) return showError("Pick an account and a model first.");
+  showError("");
+  running = new AbortController();
+  $("send").hidden = true;
+  $("stop").hidden = false;
+  $("input").value = "";
+  localStorage.setItem(`model.${account}`, model);
+  const question = addMessage("user", text);
+  const answer = addMessage("assistant", "…", model);
+  let reply = "";
+  let failure = "";
+  const previousChat = chatId;
+  try {
+    const response = await api("/api/chat", {
+      method: "POST",
+      signal: running.signal,
+      body: JSON.stringify({ chat_id: chatId, account_id: account, model, message: text }),
+    });
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = "";
+    let finished = false;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const lines = (buffer + value).split("\n");
+      buffer = lines.pop();
+      for (const line of lines) {
+        const data = JSON.parse(line);
+        if (data.chat_id) chatId = data.chat_id;
+        if (data.error) failure = data.error;
+        if (data.done) finished = true;
+        if (data.delta) {
+          const box = $("messages");
+          const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+          reply += data.delta;
+          renderText(answer.body, reply);
+          if (atBottom) box.scrollTop = box.scrollHeight;
+        }
+      }
+    }
+    if (!finished && !failure) failure = "The connection closed before the reply finished.";
+  } catch (error) {
+    if (error.name !== "AbortError") failure = error.message;
+  }
+  if (!reply) {
+    // Nothing was saved, so put the message back for another try.
+    question.message.remove();
+    answer.message.remove();
+    chatId = previousChat;
+    $("input").value = text;
+    if (!$("messages").children.length) showEmpty();
+  }
+  running = null;
+  $("send").hidden = false;
+  $("stop").hidden = true;
+  showError(failure);
+  // After Stop the server saves the partial reply a moment later.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  await refresh().catch((error) => showError(error.message));
+}
+
+$("composer").onsubmit = send;
+$("input").onkeydown = (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    $("composer").requestSubmit();
+  }
+};
+$("stop").onclick = () => running?.abort();
+$("new-chat").onclick = newChat;
+$("menu").onclick = () => document.body.classList.toggle("show-sidebar");
+$("account").onchange = () => loadModels();
+$("open-accounts").onclick = () => $("accounts-dialog").showModal();
+$("close-accounts").onclick = () => $("accounts-dialog").close();
+$("account-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  const button = form.querySelector(".primary");
+  button.disabled = true;
+  $("account-error").hidden = true;
+  try {
+    const added = await getJson("/api/accounts", {
+      method: "POST",
+      body: JSON.stringify(Object.fromEntries(new FormData(form))),
+    });
+    form.reset();
+    modelCache[added.account.account_id] = added.models;
+    await refresh();
+    $("account").value = added.account.account_id;
+    await loadModels();
+    if (!chatId) showEmpty();
+    $("accounts-dialog").close();
+  } catch (error) {
+    $("account-error").textContent = error.message;
+    $("account-error").hidden = false;
+  }
+  button.disabled = false;
+};
+
+(async () => {
+  try {
+    await refresh();
+    showEmpty();
+    await loadModels();
+    if (!accounts.length) $("accounts-dialog").showModal();
+  } catch (error) {
+    showError(error.message);
+  }
+})();

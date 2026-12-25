@@ -1,13 +1,24 @@
 # AI Rivers
 
-AI Rivers is a personal AI agent controller for Windows 11 and Android. The desktop agent runs only allowlisted tasks after explicit approval. The Android app pairs with it, starts and stops tasks, selects a provider account per task, and views status and audit logs.
+AI Rivers is a personal AI hub for Windows 11: one local app for chatting with OpenAI, Anthropic and Mistral models using your own API keys. It also includes an optional agent controller for Windows and Android. The desktop agent runs only allowlisted tasks after explicit approval. The Android app pairs with it, starts and stops tasks, selects a provider account per task, and views status and audit logs.
 
 ## Easiest installation
 
 See [INSTALL.md](INSTALL.md) for the short installation steps. On Windows 11, double-click `INSTALL_WINDOWS.bat` after installing Python 3.11 or newer.
 
+## Using the hub
+
+Run `airivers` (the installer script starts it for you). It opens in your browser.
+
+1. Add an account: choose a provider and paste an API key from that provider's developer console. The key is tested before it is saved. API usage is billed by the provider, separately from subscriptions such as ChatGPT Plus or Claude Pro.
+2. Pick an account and a model. The model list comes live from the provider.
+3. Chat. Replies stream in, and you can stop them, switch model mid-conversation, or reopen old chats.
+
+The hub needs no relay or phone. It listens only on `127.0.0.1` and requires a random token that changes on every start, so open it through `airivers` rather than a bookmark. API keys are encrypted with DPAPI. Chats are saved as plain, unencrypted JSON in `%LOCALAPPDATA%\AIRivers\chats` and are sent to the provider you pick.
+
 ## Architecture
 
+- `src/airivers/hub.py`, `src/airivers/chats.py`, `src/airivers/web/`: the local chat app, its saved conversations and its web page.
 - `src/airivers/agent.py`: desktop agent orchestration, pairing, approvals, and remote commands.
 - `src/airivers/crypto.py`: device pairing, ECDH key agreement, HKDF, and AES-GCM encrypted channels.
 - `src/airivers/secure_storage.py`: Windows DPAPI-backed secret storage.
@@ -58,9 +69,9 @@ Provider credentials never enter the Android app. The phone can list provider ac
 5. Add provider accounts without placing secrets in shell history:
 
    ```powershell
-   airivers-agent provider add-api-key mistral personal --model mistral-large-latest
-   airivers-agent provider add-api-key openai work --model gpt-4o-mini
-   airivers-agent provider add-api-key anthropic personal --model claude-3-5-sonnet-latest
+   airivers-agent provider add-api-key mistral personal --model <model-name>
+   airivers-agent provider add-api-key openai work --model <model-name>
+   airivers-agent provider add-api-key anthropic personal --model <model-name>
    ```
 
    Each command prompts for the API key. OAuth accounts can be added with `airivers-agent provider add-oauth` and provider-specific HTTPS authorization and token endpoints.
@@ -117,7 +128,7 @@ The relay token is prompted for interactively. See `docs/relay-api.md` for the m
 PYTHONPATH=src:tests python -m unittest discover -s tests -v
 ```
 
-The tests cover pairing, encrypted round trips, tampering and replay rejection, approvals, provider-secret redaction, task execution, relay routing, and private-only relay bind validation. GitHub Actions runs the same test suite on Ubuntu.
+The tests cover the hub, provider streaming, pairing, encrypted round trips, tampering and replay rejection, approvals, provider-secret redaction, task execution, relay routing, and private-only relay bind validation. GitHub Actions runs the same test suite on Ubuntu.
 
 ## Sandbox verification limits
 

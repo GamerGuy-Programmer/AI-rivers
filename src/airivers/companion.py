@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import threading
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import messagebox, simpledialog, ttk
 
 from .agent import Agent
 from .agent_cli import data_directory
@@ -123,13 +123,16 @@ class CompanionApp:
         self._run(self.agent.handle_local, {"type": "task.stop", "task_id": self.task_id.get()})
 
     def add_provider(self) -> None:
-        provider = messagebox.askstring("Provider", "Provider (openai, anthropic, mistral):")
+        provider = simpledialog.askstring("Provider", "Provider (openai, anthropic, mistral):")
         if not provider:
             return
-        account_id = messagebox.askstring("Account", "Account ID:")
+        account_id = simpledialog.askstring("Account", "Account ID:")
         if not account_id:
             return
-        api_key = messagebox.askstring("API key", "API key (stored in DPAPI):", show="*")
+        model = simpledialog.askstring("Model", "Model name (blank to pick later in the hub):")
+        if model is None:
+            return
+        api_key = simpledialog.askstring("API key", "API key (stored in DPAPI):", show="*")
         if not api_key:
             return
         self._run(self.agent.handle_local, {
@@ -137,7 +140,7 @@ class CompanionApp:
             "provider": provider,
             "account_id": account_id,
             "label": account_id,
-            "model": "default",
+            "model": model.strip(),
             "api_key": api_key,
         })
 

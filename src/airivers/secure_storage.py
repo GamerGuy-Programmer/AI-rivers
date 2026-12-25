@@ -4,6 +4,7 @@ import base64
 import ctypes
 import json
 import os
+import threading
 from pathlib import Path
 from typing import Protocol
 
@@ -34,7 +35,7 @@ class DPAPISecureStorage:
         self._crypt32 = ctypes.WinDLL("crypt32.dll")
         self._kernel32 = ctypes.WinDLL("kernel32.dll")
         self._configure_api()
-        self._values = self._load()
+        self._lock = threading.Lock()
 
     def _configure_api(self) -> None:
         class DataBlob(ctypes.Structure):
@@ -61,9 +62,9 @@ class DPAPISecureStorage:
             return {}
         return json.loads(self.path.read_text(encoding="utf-8"))
 
-    def _save(self) -> None:
-        temporary = self.path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(self._values), encoding="utf-8")
+    def _save(self, values: dict[str, str]) -> None:
+        temporary = self.path.with_suffix(f".{os.getpid()}.tmp")
+        temporary.write_text(json.dumps(values), encoding="utf-8")
         try:
             os.chmod(temporary, 0o600)
         except OSError:
@@ -99,8 +100,11 @@ class DPAPISecureStorage:
         finally:
             self._kernel32.LocalFree(output_blob.pbData)
 
+    # The file is re-read on every operation: the hub, the agent and the CLI are
+    # separate processes sharing it, and a cached copy would overwrite their changes.
     def get(self, key: str) -> bytes | None:
-        value = self._values.get(key)
+        with self._lock:
+            value = self._load().get(key)
         return self._unprotect(value) if value is not None else None
 
     def get_text(self, key: str) -> str | None:
@@ -108,12 +112,17 @@ class DPAPISecureStorage:
         return value.decode("utf-8") if value is not None else None
 
     def set(self, key: str, value: bytes) -> None:
-        self._values[key] = self._protect(value)
-        self._save()
+        protected = self._protect(value)
+        with self._lock:
+            values = self._load()
+            values[key] = protected
+            self._save(values)
 
     def set_text(self, key: str, value: str) -> None:
         self.set(key, value.encode("utf-8"))
 
     def delete(self, key: str) -> None:
-        self._values.pop(key, None)
-        self._save()
+        with self._lock:
+            values = self._load()
+            if values.pop(key, None) is not None:
+                self._save(values)

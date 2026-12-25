@@ -21,8 +21,8 @@ if errorlevel 1 goto failed
 if not exist "%LOCALAPPDATA%\AIRivers" mkdir "%LOCALAPPDATA%\AIRivers"
 if not exist "%LOCALAPPDATA%\AIRivers\tasks.json" copy /y "config\tasks.example.json" "%LOCALAPPDATA%\AIRivers\tasks.json" >nul
 
-echo AI Rivers is ready. Starting the Windows companion...
-airivers-companion
+echo AI Rivers is ready. Starting the hub...
+airivers
 if errorlevel 1 goto failed
 goto done
 
