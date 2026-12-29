@@ -1,4 +1,5 @@
 import base64
+import os
 import tempfile
 import threading
 import unittest
@@ -34,6 +35,14 @@ class SecureStorageTests(unittest.TestCase):
             second.delete("code")
             self.assertIsNone(first.get_text("code"))
             self.assertEqual(first.get_text("other"), "x")
+
+    @unittest.skipUnless(os.name == "nt", "DPAPI only exists on Windows")
+    def test_real_windows_encryption_round_trip(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "store.json"
+            DPAPISecureStorage(path).set_text("key", "sk-secret")
+            self.assertEqual(DPAPISecureStorage(path).get_text("key"), "sk-secret")
+            self.assertNotIn("sk-secret", path.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

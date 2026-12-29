@@ -11,7 +11,7 @@ import secrets
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from .agent_cli import data_directory
 from .audit import AuditLog
@@ -26,6 +26,7 @@ WEB_DIRECTORY = Path(__file__).parent / "web"
 STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/markdown.js": ("markdown.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
 }
 MAX_BODY = 1_000_000
@@ -89,24 +90,31 @@ class Hub:
         account_id = str(request.get("account_id", ""))
         model = str(request.get("model", "")).strip()
         message = str(request.get("message", ""))
+        regenerate = request.get("regenerate") is True
+        chat_id = request.get("chat_id")
         account = self.providers.get_account(account_id)
         if not model:
             raise ValueError("Pick a model")
+        history = self.chats.get(chat_id)["messages"] if chat_id else []
+        if regenerate:
+            if len(history) < 2:
+                raise ValueError("There is no reply to regenerate")
+            message, history = history[-2]["content"], history[:-2]
         if not message.strip():
             raise ValueError("Type a message")
-        chat_id = request.get("chat_id")
-        history = self.chats.get(chat_id)["messages"] if chat_id else []
         chat_id = chat_id or self.chats.new_id()
         messages = [{"role": item["role"], "content": item["content"]} for item in history]
         messages.append({"role": "user", "content": message})
 
         def events():
             reply = ""
+            complete = False
             yield {"chat_id": chat_id}
             try:
                 for piece in self.client.stream_chat(account_id, messages, model):
                     reply += piece
                     yield {"delta": piece}
+                complete = True
                 if not reply:
                     yield {"error": "The model returned no text."}
                     return
@@ -115,8 +123,9 @@ class Hub:
                 return
             finally:
                 # Runs on success, on a provider error and when the user presses Stop.
-                if reply:
-                    self.chats.append(chat_id, message, reply, account_id, model)
+                # A regenerated reply only replaces the old one if it finished.
+                if reply and (complete or not regenerate):
+                    self.chats.append(chat_id, message, reply, account_id, model, replace_last=regenerate)
                     # Give CLI and phone tasks a usable default for accounts added here.
                     if account["model"] == "default":
                         self.providers.set_model(account_id, model)
@@ -203,6 +212,12 @@ class HubServer:
                 match method, parts:
                     case "GET", ["api", "state"]:
                         self._json(200, hub.state())
+                    case "GET", ["api", "chats"]:
+                        query = parse_qs(urlparse(self.path).query).get("q", [""])[0]
+                        self._json(200, {"chats": hub.chats.list(query)})
+                    case "PATCH", ["api", "chats", chat_id]:
+                        hub.chats.rename(chat_id, str(self._body().get("title", "")))
+                        self._json(200, {})
                     case "POST", ["api", "accounts"]:
                         body = self._body()
                         self._json(200, hub.add_account(
@@ -243,6 +258,9 @@ class HubServer:
 
             def do_POST(self):
                 self._route("POST")
+
+            def do_PATCH(self):
+                self._route("PATCH")
 
             def do_DELETE(self):
                 self._route("DELETE")

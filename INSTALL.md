@@ -5,7 +5,7 @@
 1. Install Python 3.11 or newer if it is not already installed.
 2. Double-click `INSTALL_WINDOWS.bat`.
 3. The script creates the app environment and opens the hub in your browser. Keep its window open while you use it.
-4. Connect your ChatGPT or Claude plan, or add an API key, and start chatting. To open the hub later, double-click `INSTALL_WINDOWS.bat` again.
+4. Connect your ChatGPT or Claude plan, or add an API key, and start chatting. Setup also puts an **AI Rivers** shortcut on your desktop. Use it to open the hub later. Run `INSTALL_WINDOWS.bat` again after updating or moving the folder.
 
 ## Android 17 / One UI 9.0
 

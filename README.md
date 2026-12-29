@@ -14,7 +14,7 @@ Run `airivers` (the installer script starts it for you). It opens in your browse
    - **A plan you already pay for.** *Connect ChatGPT* uses OpenAI's Codex program and *Connect Claude Code* uses Anthropic's. The hub shows the install command if the program is missing, then opens its sign-in. Usage counts toward that plan's limits.
    - **An API key** from the provider's developer console (OpenAI, Anthropic or Mistral). The key is tested before it is saved. The provider bills API usage separately from any plan.
 2. Pick an account and a model. The model list comes live from the provider.
-3. Chat. Replies stream in, and you can stop them, switch model mid-conversation, or reopen old chats.
+3. Chat. Replies are formatted and stream in. You can stop, copy or regenerate them, switch model mid-conversation, and search or rename old chats.
 
 Plan sign-in works by running the provider's unmodified program on this computer. The login stays inside that program: AI Rivers never sees or stores it. The programs run in an empty folder with command running turned off. Codex replies appear all at once instead of streaming. Mistral plans are not supported, so Mistral needs an API key.
 

@@ -34,40 +34,30 @@ function showError(message) {
   $("error").hidden = !message;
 }
 
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
+// The reply's own buttons. Only the newest reply can be regenerated.
+function addActions(message, text) {
+  const actions = element("div", "actions");
+  actions.append(copyButton(text));
+  message.append(actions);
 }
 
-function renderText(target, text) {
-  target.replaceChildren();
-  // Splitting on ``` fences leaves code in the odd-numbered parts.
-  text.split(/^```/m).forEach((part, index) => {
-    if (index % 2 === 0) {
-      if (part.trim()) target.append(element("div", "text", part.replace(/^\n+|\n+$/g, "")));
-      return;
-    }
-    const code = part.slice(part.indexOf("\n") + 1);
-    const box = element("div", "code");
-    const copy = element("button", "", "Copy");
-    copy.type = "button";
-    copy.onclick = async () => {
-      await navigator.clipboard.writeText(code);
-      copy.textContent = "Copied";
-    };
-    box.append(copy, element("pre", "", code));
-    target.append(box);
-  });
+function offerRegenerate() {
+  document.querySelector(".regenerate")?.remove();
+  const last = $("messages").lastElementChild;
+  if (!chatId || !last?.classList.contains("assistant")) return;
+  const button = element("button", "regenerate", "Regenerate");
+  button.type = "button";
+  button.onclick = () => stream({ regenerate: true });
+  last.querySelector(".actions").append(button);
 }
 
 function addMessage(role, text, model) {
   document.querySelector(".empty")?.remove();
   const message = element("article", `message ${role}`);
-  const body = element("div");
+  const body = element("div", "body");
   message.append(element("div", "who", role === "user" ? "You" : model || "Assistant"), body);
-  renderText(body, text);
+  if (role === "user") body.append(element("div", "text", text));
+  else renderMarkdown(body, text);
   $("messages").append(message);
   return { message, body };
 }
@@ -84,6 +74,18 @@ function renderChats() {
     const row = element("div", chat.id === chatId ? "chat-row active" : "chat-row");
     const open = element("button", "open", chat.title);
     open.onclick = () => openChat(chat.id);
+    const rename = element("button", "rename", "✎");
+    rename.setAttribute("aria-label", `Rename chat: ${chat.title}`);
+    rename.onclick = async () => {
+      const title = prompt("Chat name", chat.title);
+      if (!title?.trim()) return;
+      try {
+        await api(`/api/chats/${chat.id}`, { method: "PATCH", body: JSON.stringify({ title }) });
+        await refresh();
+      } catch (error) {
+        showError(error.message);
+      }
+    };
     const remove = element("button", "delete", "×");
     remove.setAttribute("aria-label", `Delete chat: ${chat.title}`);
     remove.onclick = async () => {
@@ -92,9 +94,18 @@ function renderChats() {
       if (chat.id === chatId) newChat();
       await refresh();
     };
-    row.append(open, remove);
+    row.append(open, rename, remove);
     return row;
   }));
+  if (!chats.length && $("search").value) $("chats").append(element("p", "none", "No chats match."));
+}
+
+async function loadChats() {
+  const query = $("search").value;
+  const found = await getJson(`/api/chats?q=${encodeURIComponent(query)}`);
+  if (query !== $("search").value) return; // a newer search is on its way
+  chats = found.chats;
+  renderChats();
 }
 
 async function openChat(id) {
@@ -104,7 +115,11 @@ async function openChat(id) {
     chatId = id;
     showError("");
     $("messages").replaceChildren();
-    for (const item of chat.messages) addMessage(item.role, item.content, item.model);
+    for (const item of chat.messages) {
+      const { message } = addMessage(item.role, item.content, item.model);
+      if (item.role === "assistant") addActions(message, item.content);
+    }
+    offerRegenerate();
     if (accounts.some((account) => account.account_id === chat.account_id)) {
       $("account").value = chat.account_id;
       await loadModels(chat.model);
@@ -178,38 +193,49 @@ function renderAccounts() {
 async function refresh() {
   const state = await getJson("/api/state");
   accounts = state.accounts;
-  chats = state.chats;
   renderAccounts();
-  renderChats();
+  await loadChats();
 }
 
-async function send(event) {
+function send(event) {
   event.preventDefault();
-  const text = $("input").value;
+  if ($("input").value.trim()) stream({ message: $("input").value });
+}
+
+// Streams one reply, either to a new message or again for the last one.
+async function stream({ message: text = "", regenerate = false }) {
   const model = $("model").value;
   const account = $("account").value;
-  if (running || !text.trim()) return;
+  if (running) return;
   if (!account || !model) return showError("Pick an account and a model first.");
   showError("");
   running = new AbortController();
   $("send").hidden = true;
   $("stop").hidden = false;
-  $("input").value = "";
   localStorage.setItem(`model.${account}`, model);
-  const question = addMessage("user", text);
+  document.querySelector(".regenerate")?.remove();
+  let question = null;
+  let previous = null; // the reply being regenerated, kept until the new one finishes
+  if (regenerate) {
+    previous = $("messages").lastElementChild;
+    previous.hidden = true;
+  } else {
+    $("input").value = "";
+    question = addMessage("user", text);
+  }
   const answer = addMessage("assistant", "…", model);
   let reply = "";
   let failure = "";
+  let finished = false;
   const previousChat = chatId;
   try {
     const response = await api("/api/chat", {
       method: "POST",
       signal: running.signal,
-      body: JSON.stringify({ chat_id: chatId, account_id: account, model, message: text }),
+      body: JSON.stringify({ chat_id: chatId, account_id: account, model, message: text, regenerate }),
     });
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = "";
-    let finished = false;
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
@@ -224,7 +250,7 @@ async function send(event) {
           const box = $("messages");
           const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
           reply += data.delta;
-          renderText(answer.body, reply);
+          renderMarkdown(answer.body, reply);
           if (atBottom) box.scrollTop = box.scrollHeight;
         }
       }
@@ -233,13 +259,19 @@ async function send(event) {
   } catch (error) {
     if (error.name !== "AbortError") failure = error.message;
   }
-  if (!reply) {
+  if (regenerate && !finished) {
+    answer.message.remove();
+    previous.hidden = false;
+  } else if (!reply) {
     // Nothing was saved, so put the message back for another try.
-    question.message.remove();
+    question?.message.remove();
     answer.message.remove();
     chatId = previousChat;
     $("input").value = text;
     if (!$("messages").children.length) showEmpty();
+  } else {
+    previous?.remove();
+    addActions(answer.message, reply);
   }
   running = null;
   $("send").hidden = false;
@@ -248,8 +280,10 @@ async function send(event) {
   // After Stop the server saves the partial reply a moment later.
   await new Promise((resolve) => setTimeout(resolve, 300));
   await refresh().catch((error) => showError(error.message));
+  if (!running) offerRegenerate();
 }
 
+$("search").oninput = () => loadChats().catch((error) => showError(error.message));
 $("composer").onsubmit = send;
 $("input").onkeydown = (event) => {
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {

@@ -21,6 +21,11 @@ if errorlevel 1 goto failed
 if not exist "%LOCALAPPDATA%\AIRivers" mkdir "%LOCALAPPDATA%\AIRivers"
 if not exist "%LOCALAPPDATA%\AIRivers\tasks.json" copy /y "config\tasks.example.json" "%LOCALAPPDATA%\AIRivers\tasks.json" >nul
 
+rem A desktop shortcut starts the hub without running this setup again.
+set "AIRIVERS_DIR=%~dp0"
+powershell -NoProfile -Command "$path = Join-Path ([Environment]::GetFolderPath('Desktop')) 'AI Rivers.lnk'; $link = (New-Object -ComObject WScript.Shell).CreateShortcut($path); $link.TargetPath = Join-Path $env:AIRIVERS_DIR '.venv\Scripts\airivers.exe'; $link.WorkingDirectory = $env:AIRIVERS_DIR; $link.Save()"
+if errorlevel 1 echo Could not create the desktop shortcut. The hub still works.
+
 echo AI Rivers is ready. Starting the hub...
 airivers
 if errorlevel 1 goto failed

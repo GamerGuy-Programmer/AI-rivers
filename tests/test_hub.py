@@ -102,6 +102,28 @@ class HubTests(unittest.TestCase):
         self.call("DELETE", f"/api/chats/{chat_id}")
         self.assertEqual(self.hub.chats.list(), [])
 
+    def test_regenerate_replaces_only_on_success(self):
+        self.add()
+        chat_id = self.chat("first")[0]["chat_id"]
+        request = {"account_id": "My-work", "model": "gpt-a", "chat_id": chat_id, "regenerate": True}
+        self.transport.lines = [delta("New")]
+        self.transport.fail = "quota"
+        self.call("POST", "/api/chat", request)
+        self.assertEqual(self.hub.chats.get(chat_id)["messages"][1]["content"], "Hello")
+        self.transport.fail = None
+        self.call("POST", "/api/chat", request)
+        self.assertEqual([m["content"] for m in self.hub.chats.get(chat_id)["messages"]], ["first", "New"])
+        self.assertEqual([m["content"] for m in self.transport.calls[-1][3]["messages"]], ["first"])
+
+    def test_search_and_rename(self):
+        self.add()
+        chat_id = self.chat("about rivers")[0]["chat_id"]
+        found = lambda query: len(json.loads(self.call("GET", f"/api/chats?q={query}")[1])["chats"])
+        self.assertEqual((found("RIVERS"), found("hello"), found("ocean")), (1, 1, 0))
+        self.assertEqual(self.call("PATCH", f"/api/chats/{chat_id}", {"title": "  Water  "})[0], 200)
+        self.assertEqual(self.hub.chats.list()[0]["title"], "Water")
+        self.assertEqual(self.call("PATCH", f"/api/chats/{chat_id}", {"title": " "})[0], 400)
+
     def test_failure_before_any_text_saves_nothing(self):
         self.add()
         self.transport.lines = []

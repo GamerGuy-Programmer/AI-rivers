@@ -36,9 +36,10 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 #chats { flex: 1; overflow-y: auto; }
 .chat-row { display: flex; }
 .chat-row button { border: 0; background: none; }
-.chat-row .open { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-row .open { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-row.active .open { color: var(--accent); font-weight: 600; }
-.chat-row .delete { color: var(--text-muted); }
+.chat-row .rename, .chat-row .delete { color: var(--text-muted); padding: .4rem; }
+.none { color: var(--text-muted); font-size: .9rem; }
 main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 header { display: flex; flex-wrap: wrap; gap: .75rem; padding: .75rem 1rem; border-bottom: 1px solid var(--border); }
 header select { max-width: 16rem; }
@@ -48,6 +49,20 @@ header select { max-width: 16rem; }
 .empty { color: var(--text-muted); margin-top: 3rem; text-align: center; }
 .who { font-size: .85rem; color: var(--text-muted); }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.body { overflow-wrap: anywhere; }
+.body p, .body blockquote { white-space: pre-wrap; }
+.body p, .body ul, .body ol, .body blockquote, .table { margin: .5rem 0; }
+.body h3, .body h4, .body h5, .body h6 { margin: 1rem 0 .5rem; font-size: 1rem; }
+.body h3 { font-size: 1.15rem; }
+.body blockquote { border-left: 3px solid var(--border); padding-left: .8rem; color: var(--text-muted); }
+.body hr { border: 0; border-top: 1px solid var(--border); }
+.body a { color: var(--accent); }
+.body code { font-size: .9em; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 0 .25rem; }
+.table { overflow-x: auto; }
+table { border-collapse: collapse; }
+th, td { border: 1px solid var(--border); padding: .3rem .6rem; text-align: left; overflow-wrap: normal; }
+.actions { display: flex; gap: .5rem; margin-top: .25rem; }
+.actions button { font-size: .8rem; padding: .15rem .5rem; color: var(--text-muted); }
 .message.user .text { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: .6rem .8rem; }
 .code { border: 1px solid var(--border); border-radius: 6px; background: var(--surface); margin: .5rem 0; }
 .code button { float: right; margin: .25rem; font-size: .8rem; }
